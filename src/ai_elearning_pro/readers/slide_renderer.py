@@ -11,6 +11,16 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+HUNG_POWERPOINT_HINT = (
+    "PowerPoint không mở được bài trình bày qua COM. Thường là do có tiến trình POWERPNT.EXE "
+    "đang chạy ẩn (không có cửa sổ). Hãy lưu các bài đang mở, đóng PowerPoint (hoặc End task "
+    "POWERPNT trong Task Manager) rồi thử lại."
+)
+
+
+class PreviewError(RuntimeError):
+    """Lỗi tạo ảnh xem trước, kèm thông điệp tiếng Việt cho người dùng."""
+
 
 def com_available() -> bool:
     if sys.platform != "win32":
@@ -49,12 +59,23 @@ def render_previews(pptx_path: Path, out_dir: Path, width: int = 960) -> list[Pa
             paths.append(p)
         log.info("Đã xuất %d ảnh xem trước", len(paths))
         return paths
-    except Exception:
+    except Exception as e:
         log.exception("Lỗi khi xuất ảnh xem trước bằng PowerPoint COM")
-        return []
+        hidden = app is not None and not created and _is_hidden(app)
+        raise PreviewError(HUNG_POWERPOINT_HINT if (pres is None or hidden) else f"Lỗi PowerPoint: {e}") from e
     finally:
         if pres is not None:
-            pres.Close()
+            try:
+                pres.Close()
+            except Exception:
+                log.warning("Không đóng được bài trình bày tạm")
         if created and app is not None and app.Presentations.Count == 0:
             app.Quit()
         pythoncom.CoUninitialize()
+
+
+def _is_hidden(app) -> bool:
+    try:
+        return not bool(app.Visible)
+    except Exception:
+        return True
