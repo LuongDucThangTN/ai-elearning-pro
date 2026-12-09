@@ -39,6 +39,8 @@ class FakeMessages:
 
 
 def test_claude_generator_request_shape(plain_pptx):
+    import pytest
+    pytest.importorskip("anthropic")   # gói [cloud] trả phí không cài mặc định
     fake = FakeMessages()
     client = SimpleNamespace(beta=SimpleNamespace(messages=fake))
     gen = ClaudeTitleGenerator(client=client)
