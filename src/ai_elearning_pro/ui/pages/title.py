@@ -36,6 +36,9 @@ class TitlePage(QWidget):
         self.btn_auto.setStyleSheet("font-weight:bold; padding:6px 14px; background:#2563eb; color:white;")
         self.chk_review = QCheckBox("Điền cả slide AI chưa chắc chắn")
         self.chk_overwrite = QCheckBox("Ghi đè Title iSpring đã có")
+        # mặc định đặt lại toàn bộ Title (yêu cầu của người dùng)
+        self.chk_review.setChecked(True)
+        self.chk_overwrite.setChecked(True)
         auto_bar = QHBoxLayout()
         for w in (self.btn_auto, self.chk_review, self.chk_overwrite):
             auto_bar.addWidget(w)

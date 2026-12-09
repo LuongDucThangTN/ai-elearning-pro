@@ -16,10 +16,11 @@ class FakeGen:
         return [TitleProposal(b.index, f"AI {b.index}", self.conf[b.index - 1], "ok") for b in briefs]
 
 
-def test_auto_fill_writes_confident_keeps_existing_and_exports(tmp_path, ispring_pptx):
+def test_auto_fill_confident_only_keeps_existing_and_exports(tmp_path, ispring_pptx):
     src_hash = sha256_file(ispring_pptx)
     proj = ProjectService(tmp_path / "ws").create(ispring_pptx)
-    rep = TitleService(0.75).auto_fill(proj, FakeGen([0.9, 0.9, 0.4]), write_supported=True)
+    rep = TitleService(0.75).auto_fill(proj, FakeGen([0.9, 0.9, 0.4]), write_supported=True,
+                                       include_review=False, overwrite_existing=False)
     # slide 1: chắc chắn, chưa có Title -> ghi; slide 2: đã có TEST_TITLE_02 -> giữ; slide 3: chưa chắc -> bỏ qua
     assert rep["written"] == 1
     titles = [s.title for s in read_ispring_from_pptx(proj.work_pptx).slides]
@@ -36,9 +37,9 @@ def test_auto_fill_writes_confident_keeps_existing_and_exports(tmp_path, ispring
 
 def test_auto_fill_all_and_overwrite(tmp_path, ispring_pptx):
     proj = ProjectService(tmp_path / "ws").create(ispring_pptx)
-    rep = TitleService(0.75).auto_fill(proj, FakeGen([0.9, 0.9, 0.4]), True,
-                                       include_review=True, overwrite_existing=True)
-    assert rep["written"] == 3
+    # mặc định: đặt lại toàn bộ Title, slide chưa chắc vẫn ghi nhưng được báo để xem lại
+    rep = TitleService(0.75).auto_fill(proj, FakeGen([0.9, 0.9, 0.4]), True)
+    assert rep["written"] == 3 and rep["review"] == [3]
     assert [s.title for s in read_ispring_from_pptx(proj.work_pptx).slides] == ["AI 1", "AI 2", "AI 3"]
     # xuất lần 2 không ghi đè file đã xuất
     out2 = export_output(proj)

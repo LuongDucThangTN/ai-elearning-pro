@@ -169,8 +169,8 @@ class MainWindow(QMainWindow):
         self._run(lambda: self.title_service.propose(p, gen), lambda _rows: self._show_titles(),
                   busy="AI đang đọc slide và đề xuất Title… (AI trên máy có thể mất vài phút)")
 
-    def auto_fill_titles(self, source: str = "local", include_review: bool = False,
-                         overwrite: bool = False, confirm: bool = True):
+    def auto_fill_titles(self, source: str = "local", include_review: bool = True,
+                         overwrite: bool = True, confirm: bool = True):
         if not self.project:
             QMessageBox.information(self, "Chưa có dự án", "Hãy tạo hoặc mở một dự án trước.")
             return
@@ -195,14 +195,17 @@ class MainWindow(QMainWindow):
             self.rescan()
             self.nav.setCurrentRow(3)
             res, out = rep["result"], rep["output"]
-            review = [r.index for r in rep["skipped"] if r.status.value == "can_kiem_tra"]
+            review = rep.get("review", [])
+            left = [r.index for r in rep["skipped"] if r.status.value == "can_kiem_tra"]
             msg = f"Đã tự động điền {rep['written']} Title."
             if res is not None and not res.verified:
                 QMessageBox.warning(self, "Kiểm chứng thất bại", f"Các slide không khớp: {res.mismatches}")
                 return
             if review:
-                msg += f"\n\n{len(review)} slide AI chưa chắc chắn, chưa điền (đánh dấu vàng): {', '.join(map(str, review))}." \
-                       "\nSửa trong bảng rồi bấm Ghi, hoặc bật 'Điền cả slide AI chưa chắc chắn'."
+                msg += f"\n\n⚠️ {len(review)} slide AI chưa chắc chắn, đã điền nhưng nên xem lại (đánh dấu vàng): " \
+                       f"{', '.join(map(str, review))}.\nSửa trong bảng rồi bấm Ghi nếu cần."
+            if left:
+                msg += f"\n\n{len(left)} slide chưa điền: {', '.join(map(str, left))}."
             if out:
                 msg += f"\n\nFile kết quả (mở bằng PowerPoint → iSpring → Slide Properties):\n{out}"
             box = QMessageBox(QMessageBox.Information, "Hoàn tất", msg, parent=self)
@@ -218,11 +221,11 @@ class MainWindow(QMainWindow):
         """Trang chủ: chọn file → tạo dự án → tự động điền Title → xuất file mới."""
         def created(project):
             self._on_project_ready(project)
-            self.auto_fill_titles("local", False, False, confirm=False)
+            self.auto_fill_titles("local", True, True, confirm=False)
         ok = QMessageBox.question(
             self, "Tự động điền Title",
             f"AI sẽ đặt Title cho các slide của\n{pptx.name}\nvà ghi vào Slide Properties iSpring "
-            "(chỉ các slide AI chắc chắn; Title đã có được giữ nguyên).\n\n"
+            "cho TOÀN BỘ slide (Title iSpring đã có sẽ được đặt lại).\n\n"
             "File gốc không bị sửa: kết quả là file MỚI cạnh file gốc.\nTiếp tục?")
         if ok != QMessageBox.Yes:
             return
