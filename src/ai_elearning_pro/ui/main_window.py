@@ -36,7 +36,8 @@ class MainWindow(QMainWindow):
     def __init__(self, config: AppConfig):
         super().__init__()
         self.config = config
-        self.service = ProjectService(Path(config.workspace_dir))
+        self.service = ProjectService(Path(config.resolve_workspace()))
+        log.info("Thư mục dự án: %s", config.workspace_dir)
         self.project: Project | None = None
         self.env = EnvironmentInfo()
         self.pool = QThreadPool.globalInstance()

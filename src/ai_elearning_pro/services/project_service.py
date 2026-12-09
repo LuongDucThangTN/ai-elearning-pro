@@ -83,8 +83,12 @@ class ProjectService:
         root = self.workspace / name
         if root.exists():
             root = self.workspace / f"{name}_{datetime.now():%Y%m%d_%H%M%S}"
-        for sub in ("source", "work", "backups", "previews", "reports"):
-            (root / sub).mkdir(parents=True, exist_ok=True)
+        try:
+            for sub in ("source", "work", "backups", "previews", "reports"):
+                (root / sub).mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise ProjectError(f"Không tạo được thư mục dự án tại {root}: {e}. "
+                               "Hãy chọn thư mục khác trong Cài đặt.") from e
 
         src_hash = sha256_file(source_pptx)
         src_isp = find_project_dir(source_pptx)

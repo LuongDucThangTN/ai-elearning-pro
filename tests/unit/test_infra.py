@@ -56,3 +56,24 @@ def test_db_usable_from_worker_thread(tmp_path):
     t.start(); t.join()
     assert out == ["x"]
     db.close()
+
+
+def test_workspace_falls_back_when_unwritable(tmp_path, monkeypatch):
+    import ai_elearning_pro.infra.paths as paths
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    blocker = tmp_path / "file_not_dir"
+    blocker.write_text("x")
+    c = AppConfig(workspace_dir=str(blocker / "sub"))   # không tạo được (cha là file)
+    ws = c.resolve_workspace()
+    assert ws != str(blocker / "sub")
+    from pathlib import Path
+    assert Path(ws).is_dir()
+
+
+def test_project_error_when_workspace_unusable(tmp_path, plain_pptx):
+    import pytest
+    from ai_elearning_pro.services.project_service import ProjectError, ProjectService
+    blocker = tmp_path / "f"; blocker.write_text("x")
+    with pytest.raises(ProjectError):
+        ProjectService(blocker / "ws").create(plain_pptx)
