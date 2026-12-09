@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+# dữ liệu người dùng, không đưa lên GitHub
+workspace/
+*.pptx
+!tests/fixtures/*.pptx
+*.wav
+*.mp3
+*.mp4
+.env
+config.local.toml
