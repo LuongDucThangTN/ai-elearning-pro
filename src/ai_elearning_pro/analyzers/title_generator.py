@@ -45,7 +45,8 @@ không suy diễn thông tin không có trong slide.
 - Ngôn ngữ của Title: {language}.
 
 Với mỗi slide, cho biết độ tin cậy (0–1): thấp khi slide gần như không có chữ, chỉ có ảnh \
-không rõ nội dung, hoặc nội dung mơ hồ. Lý do: một câu ngắn bằng tiếng Việt.
+không rõ nội dung, hoặc nội dung mơ hồ. Trường "reason": một câu ngắn, BẮT BUỘC viết bằng tiếng Việt \
+(không dùng tiếng Trung hay ngôn ngữ khác).
 Trả về đúng một mục cho mỗi slide được yêu cầu."""
 
 SCHEMA = {
@@ -81,6 +82,11 @@ class TitleGenerationError(Exception):
     pass
 
 
+import re as _re
+
+_CJK = _re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
+
+
 def postprocess(briefs: list[SlideBrief], raw: list[dict]) -> list[TitleProposal]:
     by_idx: dict[int, dict] = {}
     for r in raw:
@@ -100,6 +106,11 @@ def postprocess(briefs: list[SlideBrief], raw: list[dict]) -> list[TitleProposal
         if not title:
             p.warnings.append("Title rỗng")
             p.confidence = 0.0
+        if _CJK.search(title):
+            p.warnings.append("có chữ Hán/Nhật/Hàn lạ")
+            p.confidence = min(p.confidence, 0.3)
+        if _CJK.search(p.reason):
+            p.reason = "(AI trả lý do bằng ngôn ngữ khác, đã ẩn)"
         if len(title) > MAX_LEN:
             p.warnings.append(f"dài {len(title)} ký tự")
             p.confidence = min(p.confidence, 0.5)

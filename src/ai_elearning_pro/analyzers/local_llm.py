@@ -131,6 +131,8 @@ class LocalLLMTitleGenerator:
         # mô hình nhỏ hay tự tin quá mức: giới hạn độ tin cậy để người dùng luôn xem lại slide khó
         final = postprocess(briefs, [p.__dict__ for p in results])
         for p, b in zip(final, briefs):
+            # mô hình nhỏ tự chấm điểm lạc quan: không bao giờ vượt 0.9
+            p.confidence = min(p.confidence, 0.9)
             if b.low_text and not (self.send_images and b.preview):
                 p.confidence = min(p.confidence, 0.6)
         return final

@@ -24,6 +24,7 @@ class SlideBrief:
     smartart: bool
     hidden: bool
     preview: Path | None = None
+    narration: str = ""          # ví dụ "video narration 35s" (iSpring)
 
     @property
     def low_text(self) -> bool:
@@ -46,6 +47,8 @@ class SlideBrief:
             extras.append("SmartArt")
         if extras:
             lines.append("Thành phần trực quan: " + ", ".join(extras))
+        if self.narration:
+            lines.append("Narration iSpring: " + self.narration)
         if self.notes:
             lines.append("Speaker Notes:\n" + self.notes)
         return "\n".join(lines)
@@ -74,4 +77,10 @@ def brief(slide: SlideContent, previews_dir: Path | None = None) -> SlideBrief:
 
 
 def brief_deck(content: PresentationContent, previews_dir: Path | None = None) -> list[SlideBrief]:
-    return [brief(s, previews_dir) for s in content.slides]
+    out = [brief(s, previews_dir) for s in content.slides]
+    by_slide: dict[str, list[str]] = {}
+    for t in content.ispring.tracks:
+        by_slide.setdefault(t.slide_id, []).append(f"{t.kind} {t.duration_ms / 1000:.0f}s ({t.name})")
+    for b, s in zip(out, content.slides):
+        b.narration = ", ".join(by_slide.get(s.ispring.slide_id or "", []))
+    return out

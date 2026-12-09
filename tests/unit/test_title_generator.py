@@ -51,3 +51,18 @@ def test_claude_generator_request_shape(plain_pptx):
     assert kw["output_config"]["format"]["type"] == "json_schema"
     assert kw["fallbacks"] == "default"
     assert "thinking" not in kw and "temperature" not in kw
+
+
+def test_postprocess_hides_cjk_reason_and_flags_cjk_title(plain_pptx):
+    briefs = brief_deck(read_presentation(plain_pptx))[:2]
+    ps = postprocess(briefs, [
+        {"index": 1, "title": "Giới thiệu", "confidence": 0.95, "reason": "标题简洁且准确"},
+        {"index": 2, "title": "目标", "confidence": 0.95, "reason": "ok"}])
+    assert "标" not in ps[0].reason and ps[0].confidence == 0.95
+    assert ps[1].confidence <= 0.3
+
+
+def test_brief_includes_narration(ispring_pptx):
+    briefs = brief_deck(read_presentation(ispring_pptx))
+    assert briefs[0].narration == ""
+    assert "video 35s" in briefs[2].narration and "Narration iSpring" in briefs[2].as_prompt_block()
