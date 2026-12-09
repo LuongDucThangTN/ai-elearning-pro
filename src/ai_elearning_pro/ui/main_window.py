@@ -81,6 +81,8 @@ class MainWindow(QMainWindow):
         self.project_page.btn_previews.clicked.connect(self.make_previews)
         self.project_page.btn_folder.clicked.connect(self.open_folder)
         self.title_page.propose_requested.connect(self.propose_titles)
+        self.title_page.auto_requested.connect(self.auto_fill_titles)
+        self.home.quick_auto.connect(self.quick_auto)
         self.title_page.write_requested.connect(self.write_titles)
         self.title_page.title_edited.connect(
             lambda pid, t: self.project and self.title_service.update_title(self.project, pid, t))
@@ -166,6 +168,72 @@ class MainWindow(QMainWindow):
         gen = HeuristicTitleGenerator() if source == "heuristic" else make_title_generator(self.config)
         self._run(lambda: self.title_service.propose(p, gen), lambda _rows: self._show_titles(),
                   busy="AI đang đọc slide và đề xuất Title… (AI trên máy có thể mất vài phút)")
+
+    def auto_fill_titles(self, source: str = "local", include_review: bool = False,
+                         overwrite: bool = False, confirm: bool = True):
+        if not self.project:
+            QMessageBox.information(self, "Chưa có dự án", "Hãy tạo hoặc mở một dự án trước.")
+            return
+        if not self.env.ispring_write_supported:
+            QMessageBox.warning(self, "Chưa hỗ trợ", "Phiên bản iSpring Suite trên máy chưa được kiểm chứng cơ chế ghi Title.")
+            return
+        if confirm:
+            what = "mọi slide" if include_review else f"các slide AI chắc chắn (≥ {self.config.confidence_threshold:.0%})"
+            ok = QMessageBox.question(
+                self, "Tự động điền Title",
+                f"AI sẽ đặt Title và tự ghi vào Slide Properties iSpring cho {what}.\n"
+                f"{'Title iSpring đã có sẽ bị ghi đè.' if overwrite else 'Title iSpring đã có được giữ nguyên.'}\n\n"
+                "File gốc không bị sửa: kết quả được lưu thành file MỚI cạnh file gốc.\nTiếp tục?")
+            if ok != QMessageBox.Yes:
+                return
+        p = self.project
+        gen = HeuristicTitleGenerator() if source == "heuristic" else make_title_generator(self.config)
+        supported = self.env.ispring_write_supported
+
+        def done(rep):
+            self._show_titles()
+            self.rescan()
+            self.nav.setCurrentRow(3)
+            res, out = rep["result"], rep["output"]
+            review = [r.index for r in rep["skipped"] if r.status.value == "can_kiem_tra"]
+            msg = f"Đã tự động điền {rep['written']} Title."
+            if res is not None and not res.verified:
+                QMessageBox.warning(self, "Kiểm chứng thất bại", f"Các slide không khớp: {res.mismatches}")
+                return
+            if review:
+                msg += f"\n\n{len(review)} slide AI chưa chắc chắn, chưa điền (đánh dấu vàng): {', '.join(map(str, review))}." \
+                       "\nSửa trong bảng rồi bấm Ghi, hoặc bật 'Điền cả slide AI chưa chắc chắn'."
+            if out:
+                msg += f"\n\nFile kết quả (mở bằng PowerPoint → iSpring → Slide Properties):\n{out}"
+            box = QMessageBox(QMessageBox.Information, "Hoàn tất", msg, parent=self)
+            open_btn = box.addButton("Mở thư mục chứa file", QMessageBox.ActionRole) if out else None
+            box.addButton(QMessageBox.Ok)
+            box.exec()
+            if out and box.clickedButton() is open_btn:
+                self._open_path(out.parent)
+        self._run(lambda: self.title_service.auto_fill(p, gen, supported, include_review, overwrite), done,
+                  busy="⚡ AI đang đặt và điền Title… (AI trên máy mất khoảng 15–20 giây mỗi slide)")
+
+    def quick_auto(self, pptx: Path):
+        """Trang chủ: chọn file → tạo dự án → tự động điền Title → xuất file mới."""
+        def created(project):
+            self._on_project_ready(project)
+            self.auto_fill_titles("local", False, False, confirm=False)
+        ok = QMessageBox.question(
+            self, "Tự động điền Title",
+            f"AI sẽ đặt Title cho các slide của\n{pptx.name}\nvà ghi vào Slide Properties iSpring "
+            "(chỉ các slide AI chắc chắn; Title đã có được giữ nguyên).\n\n"
+            "File gốc không bị sửa: kết quả là file MỚI cạnh file gốc.\nTiếp tục?")
+        if ok != QMessageBox.Yes:
+            return
+        self._run(lambda: self.service.create(pptx, ispring_version=self.env.ispring_version),
+                  created, busy=f"Đang tạo dự án từ {pptx.name}…")
+
+    def _open_path(self, path: Path):
+        if sys.platform == "win32":
+            os.startfile(path)  # type: ignore[attr-defined]
+        else:
+            subprocess.Popen(["xdg-open", str(path)])
 
     def write_titles(self, rows: list):
         if not self.project:

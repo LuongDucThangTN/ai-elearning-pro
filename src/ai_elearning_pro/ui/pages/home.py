@@ -12,15 +12,20 @@ from ...infra.environment import EnvironmentInfo
 class HomePage(QWidget):
     new_project = Signal(Path)
     open_project = Signal(Path)
+    quick_auto = Signal(Path)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         title = QLabel("<h1>AI E-LEARNING PRO</h1><p>Phân tích PowerPoint, tạo Title iSpring, Speaker Notes và đồng bộ Narration.</p>")
+        btn_auto = QPushButton("⚡ Tự động điền Title cho file PowerPoint…")
+        btn_auto.setStyleSheet("font-weight:bold; padding:6px 14px; background:#2563eb; color:white;")
+        btn_auto.clicked.connect(self._pick_auto)
         btn_new = QPushButton("Tạo dự án mới từ file PowerPoint…")
         btn_open = QPushButton("Mở dự án…")
         btn_new.clicked.connect(self._pick_pptx)
         btn_open.clicked.connect(self._pick_dir)
         row = QHBoxLayout()
+        row.addWidget(btn_auto)
         row.addWidget(btn_new)
         row.addWidget(btn_open)
         row.addStretch()
@@ -60,6 +65,11 @@ class HomePage(QWidget):
         f, _ = QFileDialog.getOpenFileName(self, "Chọn file PowerPoint", "", "PowerPoint (*.pptx)")
         if f:
             self.new_project.emit(Path(f))
+
+    def _pick_auto(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Chọn file PowerPoint cần điền Title", "", "PowerPoint (*.pptx)")
+        if f:
+            self.quick_auto.emit(Path(f))
 
     def _pick_dir(self):
         d = QFileDialog.getExistingDirectory(self, "Chọn thư mục dự án")

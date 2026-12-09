@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QHeaderView, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ...core.status import Status
@@ -18,10 +18,12 @@ class TitlePage(QWidget):
     propose_requested = Signal(str)          # nguồn: local | heuristic
     write_requested = Signal(list)           # list[TitleRow]
     title_edited = Signal(int, str)          # proposal_id, title
+    auto_requested = Signal(str, bool, bool)  # nguồn, điền cả dòng cần kiểm tra, ghi đè Title có sẵn
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.info = QLabel("Mở một dự án, rồi bấm <b>AI đề xuất Title</b>. Title chỉ được ghi sau khi bạn chọn và bấm Ghi.")
+        self.info = QLabel("<b>⚡ Tự động điền Title</b>: AI đặt Title cho mọi slide, tự ghi vào Slide Properties iSpring "
+                           "và xuất file mới cạnh file gốc. Hoặc duyệt từng dòng bên dưới rồi bấm Ghi.")
         self.info.setWordWrap(True)
         self.source = QComboBox()
         self.source.addItem("AI trên máy (LM Studio, miễn phí)", "local")
@@ -30,6 +32,14 @@ class TitlePage(QWidget):
         self.btn_select = QPushButton("Chọn các dòng đủ tin cậy")
         self.btn_write = QPushButton("Ghi Title đã chọn vào iSpring")
         self.btn_write.setStyleSheet("font-weight:bold;")
+        self.btn_auto = QPushButton("⚡ Tự động điền Title")
+        self.btn_auto.setStyleSheet("font-weight:bold; padding:6px 14px; background:#2563eb; color:white;")
+        self.chk_review = QCheckBox("Điền cả slide AI chưa chắc chắn")
+        self.chk_overwrite = QCheckBox("Ghi đè Title iSpring đã có")
+        auto_bar = QHBoxLayout()
+        for w in (self.btn_auto, self.chk_review, self.chk_overwrite):
+            auto_bar.addWidget(w)
+        auto_bar.addStretch()
         bar = QHBoxLayout()
         bar.addWidget(self.source)
         for b in (self.btn_propose, self.btn_select, self.btn_write):
@@ -46,9 +56,12 @@ class TitlePage(QWidget):
 
         lay = QVBoxLayout(self)
         lay.addWidget(self.info)
+        lay.addLayout(auto_bar)
         lay.addLayout(bar)
         lay.addWidget(self.table, 1)
 
+        self.btn_auto.clicked.connect(lambda: self.auto_requested.emit(
+            self.source.currentData(), self.chk_review.isChecked(), self.chk_overwrite.isChecked()))
         self.btn_propose.clicked.connect(lambda: self.propose_requested.emit(self.source.currentData()))
         self.btn_select.clicked.connect(self.select_confident)
         self.btn_write.clicked.connect(lambda: self.write_requested.emit(self.checked_rows()))

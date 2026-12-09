@@ -86,6 +86,35 @@ class TitleService:
                         (json.dumps(val, ensure_ascii=False), Status.CONFIRMED.value, proposal_id))
         db.conn.commit()
 
+    def select_for_auto(self, rows: list[TitleRow], include_review: bool = False,
+                        overwrite_existing: bool = False) -> tuple[list[TitleRow], list[TitleRow]]:
+        """Chọn dòng để tự động ghi. Trả về (sẽ ghi, bỏ qua)."""
+        chosen, skipped = [], []
+        for r in rows:
+            ok = bool(r.title) and (include_review or (r.status == Status.PROPOSED and r.confidence >= self.threshold))
+            if r.current and r.current != r.title and not overwrite_existing:
+                ok = False
+            if r.current == r.title:
+                ok = False                       # đã đúng, không cần ghi lại
+            (chosen if ok else skipped).append(r)
+        return chosen, skipped
+
+    def auto_fill(self, project: Project, generator, write_supported: bool, include_review: bool = False,
+                  overwrite_existing: bool = False, export: bool = True) -> dict:
+        """Một lần bấm: AI đề xuất → chọn theo độ tin cậy → ghi → kiểm chứng → xuất file mới."""
+        rows = self.propose(project, generator)
+        chosen, skipped = self.select_for_auto(rows, include_review, overwrite_existing)
+        result = None
+        if chosen:
+            for r in chosen:
+                project.db.set_proposal_status(r.proposal_id, Status.CONFIRMED.value)
+            result = self.write_confirmed(project, chosen, write_supported)
+        out = None
+        if export and result is not None and result.verified:
+            from .export_service import export_output
+            out = export_output(project)
+        return {"written": len(chosen), "skipped": skipped, "result": result, "output": out}
+
     def write_confirmed(self, project: Project, rows: list[TitleRow], write_supported: bool) -> TitleWriteResult:
         """Ghi các dòng người dùng đã xác nhận. Sao lưu trước, kiểm chứng sau."""
         if not write_supported:
