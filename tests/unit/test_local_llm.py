@@ -79,3 +79,9 @@ def test_factory_defaults_to_free_local():
     cfg.ai_provider = "claude"
     with pytest.raises(TitleGenerationError):
         make_title_generator(cfg)          # API trả phí bị chặn khi chưa bật
+
+
+def test_find_server_skips_non_lmstudio_port(server, monkeypatch):
+    import ai_elearning_pro.analyzers.local_llm as m
+    monkeypatch.setattr(m, "CANDIDATE_URLS", ("http://127.0.0.1:9/v1", server))
+    assert m.find_server("http://127.0.0.1:9/v1") == (server, ["qwen2.5-7b-instruct"])

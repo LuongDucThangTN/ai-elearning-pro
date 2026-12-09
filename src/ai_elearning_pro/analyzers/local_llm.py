@@ -17,6 +17,17 @@ from .title_generator import CHUNK, LANG_TEXT, SCHEMA, SYSTEM_PROMPT, TitleGener
 log = logging.getLogger(__name__)
 
 DEFAULT_URL = "http://localhost:1234/v1"
+# Cổng 1234 có thể bị phần mềm khác chiếm (đã gặp trên máy thật): thử thêm 1235.
+CANDIDATE_URLS = ("http://localhost:1234/v1", "http://localhost:1235/v1")
+
+
+def find_server(preferred: str = DEFAULT_URL) -> tuple[str, list[str]] | None:
+    """Tìm server LM Studio đang chạy. Trả về (url, danh sách mô hình) hoặc None."""
+    for url in dict.fromkeys((preferred, *CANDIDATE_URLS)):
+        models = list_local_models(url)
+        if models:
+            return url, models
+    return None
 
 
 def list_local_models(base_url: str = DEFAULT_URL, timeout: float = 3.0) -> list[str]:
@@ -42,13 +53,14 @@ class LocalLLMTitleGenerator:
         self.chunk = min(chunk, CHUNK)     # mô hình nhỏ: chia lô nhỏ hơn để ổn định
 
     def _resolve_model(self) -> str:
-        if self.model:
+        if self.model and list_local_models(self.base_url):
             return self.model
-        models = list_local_models(self.base_url)
-        if not models:
+        found = find_server(self.base_url)
+        if not found:
             raise TitleGenerationError(
                 "Không thấy server AI trên máy. Mở LM Studio, nạp (Load) một mô hình, vào Developer "
-                "và bấm Start Server (cổng 1234), rồi thử lại.")
+                "và bấm Start Server (cổng 1235 nếu cổng 1234 đã bị chiếm), rồi thử lại.")
+        self.base_url, models = found
         return models[0]
 
     def _messages(self, briefs, targets, done) -> list[dict]:
