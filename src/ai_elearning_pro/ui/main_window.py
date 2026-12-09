@@ -17,6 +17,10 @@ from ..services.project_service import Project, ProjectService
 from .pages.home import HomePage
 from .pages.placeholder import PlaceholderPage
 from .pages.project import ProjectPage
+from .pages.title import TitlePage
+from ..analyzers.factory import make_title_generator
+from ..analyzers.title_generator import HeuristicTitleGenerator
+from ..services.title_service import TitleService, WriteBlocked
 from .widgets.log_panel import LogPanel
 from .worker import Job
 
@@ -53,8 +57,10 @@ class MainWindow(QMainWindow):
         self.project_page = ProjectPage()
         self.stack.addWidget(self.home)
         self.stack.addWidget(self.project_page)
-        for name, phase in MODULES[2:]:
-            self.stack.addWidget(PlaceholderPage(name, phase))
+        self.title_page = TitlePage()
+        self.title_service = TitleService(config.confidence_threshold)
+        for i, (name, phase) in enumerate(MODULES[2:], start=2):
+            self.stack.addWidget(self.title_page if i == 3 else PlaceholderPage(name, phase))
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
 
         self.log_panel = LogPanel()
@@ -74,6 +80,10 @@ class MainWindow(QMainWindow):
         self.project_page.btn_rescan.clicked.connect(self.rescan)
         self.project_page.btn_previews.clicked.connect(self.make_previews)
         self.project_page.btn_folder.clicked.connect(self.open_folder)
+        self.title_page.propose_requested.connect(self.propose_titles)
+        self.title_page.write_requested.connect(self.write_titles)
+        self.title_page.title_edited.connect(
+            lambda pid, t: self.project and self.title_service.update_title(self.project, pid, t))
         self.nav.setCurrentRow(0)
         self._refresh_recent()
         self._run(detect_environment, self._on_env, config.ffmpeg_path, busy="Đang kiểm tra môi trường…")
@@ -132,6 +142,7 @@ class MainWindow(QMainWindow):
         if not project.source_unchanged():
             log.warning("File gốc đã thay đổi hoặc không còn ở vị trí cũ kể từ khi tạo dự án")
         self.rescan()
+        self._show_titles()
         self.nav.setCurrentRow(1)
 
     def rescan(self):
@@ -141,6 +152,50 @@ class MainWindow(QMainWindow):
         self._run(lambda: self.service.scan(p),
                   lambda content: self.project_page.show_content(p.name, content, p.previews_dir),
                   busy="Đang đọc PowerPoint…")
+
+    # ---------- Title iSpring ----------
+    def _show_titles(self):
+        if self.project:
+            self.title_page.show_rows(self.title_service.rows(self.project), self.config.confidence_threshold)
+
+    def propose_titles(self, source: str):
+        if not self.project:
+            QMessageBox.information(self, "Chưa có dự án", "Hãy tạo hoặc mở một dự án trước.")
+            return
+        p = self.project
+        gen = HeuristicTitleGenerator() if source == "heuristic" else make_title_generator(self.config)
+        self._run(lambda: self.title_service.propose(p, gen), lambda _rows: self._show_titles(),
+                  busy="AI đang đọc slide và đề xuất Title… (AI trên máy có thể mất vài phút)")
+
+    def write_titles(self, rows: list):
+        if not self.project:
+            return
+        if not rows:
+            QMessageBox.information(self, "Chưa chọn", "Hãy đánh dấu cột Ghi cho các slide muốn ghi Title.")
+            return
+        preview = "\n".join(f"Slide {r.index}: {r.title or '(xóa, dùng tiêu đề PowerPoint)'}" for r in rows[:15])
+        more = f"\n… và {len(rows) - 15} slide khác" if len(rows) > 15 else ""
+        overwrite = [r for r in rows if r.current and r.current != r.title]
+        warn = f"\n\n⚠️ {len(overwrite)} slide đã có Title iSpring sẽ bị thay." if overwrite else ""
+        ok = QMessageBox.question(
+            self, "Xác nhận ghi Title",
+            f"Ghi {len(rows)} Title vào Slide Properties của iSpring trong bản làm việc?\n"
+            f"(File gốc không bị sửa; bản làm việc được sao lưu trước khi ghi.)\n\n{preview}{more}{warn}")
+        if ok != QMessageBox.Yes:
+            return
+        p = self.project
+        supported = self.env.ispring_write_supported
+
+        def done(res):
+            self._show_titles()
+            self.rescan()
+            if res.verified:
+                QMessageBox.information(self, "Đã ghi",
+                    f"Đã ghi và kiểm chứng {len(res.written)} Title.\n\nFile làm việc:\n{p.work_pptx}\n\n"
+                    "Hãy mở file này trong PowerPoint → iSpring → Slide Properties để xem.")
+            else:
+                QMessageBox.warning(self, "Kiểm chứng thất bại", f"Các slide không khớp: {res.mismatches}")
+        self._run(lambda: self.title_service.write_confirmed(p, rows, supported), done, busy="Đang ghi Title…")
 
     def make_previews(self):
         if not self.project:

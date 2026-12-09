@@ -2,7 +2,7 @@
 
 Phần mềm Windows phân tích PowerPoint, ghi **Title vào Slide Properties của iSpring Suite**, tạo **Speaker Notes** và đồng bộ **Audio/Video vào Narration của iSpring**.
 
-Trạng thái: **Giai đoạn 5**, gồm khung ứng dụng, quản lý dự án, đọc PowerPoint và dữ liệu iSpring. Chưa có thao tác ghi.
+Trạng thái: **Giai đoạn 6**: AI đề xuất Title, bảng duyệt, ghi Title vào Slide Properties iSpring (có sao lưu và kiểm chứng).
 
 - Báo cáo khảo sát và kết quả xác minh: [docs/01-bao-cao-khao-sat.md](docs/01-bao-cao-khao-sat.md)
 - Kiến trúc: [docs/04-kien-truc.md](docs/04-kien-truc.md)
@@ -49,6 +49,12 @@ src/ai_elearning_pro/
   analyzers/ matching/ writers/ verify/ reports/   (các giai đoạn sau)
 ```
 
-## Khóa API AI (từ Giai đoạn 6)
+## AI miễn phí trên máy (mặc định)
 
-Không ghi khóa API vào mã hay cấu hình. Đặt biến môi trường người dùng `ANTHROPIC_API_KEY` trên máy. Ứng dụng chỉ gửi **văn bản slide** ra API khi bạn bật tùy chọn trong Cài đặt.
+Ứng dụng **không dùng dịch vụ trả phí**. AI đặt Title chạy trên máy qua **LM Studio**:
+
+1. Mở LM Studio, tải và nạp (Load) một mô hình hướng dẫn (instruct) hỗ trợ tiếng Việt, ví dụ Qwen2.5 7B Instruct (Q4) cho GPU 6 GB.
+2. Vào tab **Developer** → **Start Server** (cổng 1234).
+3. Trong ứng dụng: **Tạo Title iSpring** → **AI đề xuất Title**.
+
+Không có LM Studio thì chọn "Gợi ý cơ bản (không dùng AI)". Tùy chọn API Claude trả phí (`pip install -e .[cloud]`) bị tắt mặc định và không hiện trên giao diện.

@@ -25,3 +25,28 @@ def test_main_window_shows_project(tmp_path, ispring_pptx, monkeypatch):
     win.pool.waitForDone(5000)
     project.close()
     win.close()
+
+
+def test_title_page_flow(tmp_path, ispring_pptx, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    from ai_elearning_pro.analyzers.title_generator import HeuristicTitleGenerator
+    from ai_elearning_pro.infra.config import AppConfig
+    from ai_elearning_pro.ui.main_window import MainWindow
+    from PySide6.QtCore import Qt
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    win = MainWindow(AppConfig(workspace_dir=str(tmp_path / "ws")))
+    win.pool.waitForDone(5000)
+    project = win.service.create(ispring_pptx)
+    win.project = project
+    win.title_service.propose(project, HeuristicTitleGenerator())
+    win._show_titles()
+    page = win.title_page
+    assert page.table.rowCount() == 3
+    page.table.item(0, 4).setText("Mở đầu")          # sửa tay -> tự đánh dấu Ghi + Đã xác nhận
+    rows = page.checked_rows()
+    assert [(r.index, r.title) for r in rows] == [(1, "Mở đầu")]
+    res = win.title_service.write_confirmed(project, rows, write_supported=True)
+    assert res.verified
+    project.close()
+    win.close()

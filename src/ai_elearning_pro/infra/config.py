@@ -12,8 +12,15 @@ from .paths import app_data_dir, default_workspace, ensure_writable_dir
 class AppConfig:
     workspace_dir: str = ""                # trống = tự chọn khi khởi động
     confidence_threshold: float = 0.75     # dưới ngưỡng: bắt buộc người dùng kiểm tra
-    allow_cloud_ai: bool = False           # chỉ gửi văn bản ra API khi người dùng bật
-    llm_model: str = "claude-sonnet-5-5"
+    ai_provider: str = "local"             # local (LM Studio, miễn phí) | heuristic | claude (trả phí, tắt mặc định)
+    local_llm_url: str = "http://localhost:1234/v1"
+    local_llm_model: str = ""              # trống = mô hình đầu tiên LM Studio đang nạp
+    local_llm_vision: bool = False         # mô hình có thị giác (VL) thì bật để gửi ảnh slide
+    allow_cloud_ai: bool = False           # chỉ gửi văn bản ra API trả phí khi người dùng bật
+    llm_model: str = "claude-opus-5-5"
+    llm_effort: str = "medium"
+    title_language: str = "auto"           # auto | vi | en
+    send_slide_images: bool = True         # gửi ảnh slide ít chữ cho AI (khi đã bật AI)
     ffmpeg_path: str = "ffmpeg"
     ui_language: str = "vi"
     recent_projects: list[str] = field(default_factory=list)

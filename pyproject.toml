@@ -17,6 +17,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Tùy chọn, KHÔNG cài mặc định: API Claude trả phí
+cloud = ["anthropic>=2.18"]
 
 [project.scripts]
 ai-elearning-pro = "ai_elearning_pro.app:main"
