@@ -77,3 +77,11 @@ def test_project_error_when_workspace_unusable(tmp_path, plain_pptx):
     blocker = tmp_path / "f"; blocker.write_text("x")
     with pytest.raises(ProjectError):
         ProjectService(blocker / "ws").create(plain_pptx)
+
+
+def test_default_workspace_avoids_documents(tmp_path, monkeypatch):
+    import ai_elearning_pro.infra.paths as paths
+    monkeypatch.setattr(paths.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    ws = paths.default_workspace()
+    assert ws == tmp_path / "AI_ELEARNING_PRO_Projects" and "Documents" not in ws.parts
