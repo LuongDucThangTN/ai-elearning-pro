@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import subprocess
 import urllib.error
 import urllib.request
 
@@ -44,18 +45,27 @@ class LocalLLMTitleGenerator:
     name = "local"
 
     def __init__(self, model: str = "", base_url: str = DEFAULT_URL, language: str = "auto",
-                 send_images: bool = False, timeout: float = 600.0, chunk: int = 15):
+                 send_images: bool = False, timeout: float = 600.0, chunk: int = 15,
+                 auto_start: bool = True):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.language = language
         self.send_images = send_images     # chỉ bật khi mô hình có thị giác (VL)
         self.timeout = timeout
         self.chunk = min(chunk, CHUNK)     # mô hình nhỏ: chia lô nhỏ hơn để ổn định
+        self.auto_start = auto_start       # tự nạp mô hình và bật server LM Studio khi cần
 
     def _resolve_model(self) -> str:
         if self.model and list_local_models(self.base_url):
             return self.model
         found = find_server(self.base_url)
+        if not found and self.auto_start:
+            from .lmstudio_control import LMStudioError, ensure_server
+            try:
+                url = ensure_server(self.model)
+            except (LMStudioError, OSError, subprocess.TimeoutExpired) as e:
+                raise TitleGenerationError(f"Không tự bật được AI trên máy: {e}") from e
+            found = find_server(url)
         if not found:
             raise TitleGenerationError(
                 "Không thấy server AI trên máy. Mở LM Studio, nạp (Load) một mô hình, vào Developer "

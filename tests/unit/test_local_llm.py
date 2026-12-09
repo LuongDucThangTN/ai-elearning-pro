@@ -64,8 +64,10 @@ def test_generates_titles_in_chunks(server, plain_pptx):
     assert "Tiêu đề 1" in _H.bodies[1]["messages"][1]["content"]
 
 
-def test_clear_error_when_server_down(plain_pptx):
-    gen = LocalLLMTitleGenerator(base_url="http://127.0.0.1:9/v1")
+def test_clear_error_when_server_down(plain_pptx, monkeypatch):
+    import ai_elearning_pro.analyzers.local_llm as m
+    monkeypatch.setattr(m, "CANDIDATE_URLS", ("http://127.0.0.1:9/v1",))
+    gen = LocalLLMTitleGenerator(base_url="http://127.0.0.1:9/v1", auto_start=False)
     with pytest.raises(TitleGenerationError, match="LM Studio"):
         gen.generate(brief_deck(read_presentation(plain_pptx)))
 
@@ -85,3 +87,39 @@ def test_find_server_skips_non_lmstudio_port(server, monkeypatch):
     import ai_elearning_pro.analyzers.local_llm as m
     monkeypatch.setattr(m, "CANDIDATE_URLS", ("http://127.0.0.1:9/v1", server))
     assert m.find_server("http://127.0.0.1:9/v1") == (server, ["qwen2.5-7b-instruct"])
+
+
+def test_auto_starts_lmstudio_when_server_down(server, plain_pptx, monkeypatch):
+    import ai_elearning_pro.analyzers.local_llm as m
+    import ai_elearning_pro.analyzers.lmstudio_control as c
+    monkeypatch.setattr(m, "CANDIDATE_URLS", ("http://127.0.0.1:9/v1",))
+    calls = []
+    monkeypatch.setattr(c, "ensure_server", lambda model="", port=1235: calls.append(model) or server)
+    gen = LocalLLMTitleGenerator(base_url="http://127.0.0.1:9/v1")
+    props = gen.generate(brief_deck(read_presentation(plain_pptx)))
+    assert calls and props
+
+
+def test_auto_start_error_is_reported(plain_pptx, monkeypatch):
+    import ai_elearning_pro.analyzers.local_llm as m
+    import ai_elearning_pro.analyzers.lmstudio_control as c
+    monkeypatch.setattr(m, "CANDIDATE_URLS", ("http://127.0.0.1:9/v1",))
+
+    def boom(model="", port=1235):
+        raise c.LMStudioError("Không tìm thấy LM Studio")
+    monkeypatch.setattr(c, "ensure_server", boom)
+    gen = LocalLLMTitleGenerator(base_url="http://127.0.0.1:9/v1")
+    with pytest.raises(TitleGenerationError, match="Không tự bật được AI"):
+        gen.generate(brief_deck(read_presentation(plain_pptx)))
+
+
+def test_pick_model_prefers_configured_llm():
+    from ai_elearning_pro.analyzers.lmstudio_control import pick_model
+    models = [
+        {"type": "embedding", "modelKey": "nomic-embed"},
+        {"type": "llm", "modelKey": "llama-3.2-1b"},
+        {"type": "llm", "modelKey": "qwen2.5-7b-instruct", "path": "lmstudio-community/Qwen2.5-7B-Instruct-GGUF"},
+    ]
+    assert pick_model(models, "qwen2.5-7b") == "qwen2.5-7b-instruct"
+    assert pick_model(models) == "llama-3.2-1b"
+    assert pick_model([{"type": "embedding", "modelKey": "x"}]) is None
