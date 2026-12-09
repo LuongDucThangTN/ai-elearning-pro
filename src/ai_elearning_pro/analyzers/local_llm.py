@@ -41,6 +41,10 @@ def list_local_models(base_url: str = DEFAULT_URL, timeout: float = 3.0) -> list
         return []
 
 
+class ContextOverflow(TitleGenerationError):
+    """Server báo vượt giới hạn ngữ cảnh: chia lô nhỏ hơn rồi thử lại."""
+
+
 class LocalLLMTitleGenerator:
     name = "local"
 
@@ -100,6 +104,8 @@ class LocalLLMTitleGenerator:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:300]
+            if "context" in detail.lower() and ("exceed" in detail.lower() or "overflow" in detail.lower()):
+                raise ContextOverflow(detail) from e
             raise TitleGenerationError(f"Server AI trên máy báo lỗi {e.code}: {detail}") from e
         except (urllib.error.URLError, OSError) as e:
             raise TitleGenerationError(
@@ -110,7 +116,7 @@ class LocalLLMTitleGenerator:
             "model": model,
             "messages": messages,
             "temperature": 0.2,
-            "max_tokens": 4000,
+            "max_tokens": 2500,
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "slide_titles", "strict": True, "schema": SCHEMA}},
         }
@@ -129,15 +135,30 @@ class LocalLLMTitleGenerator:
             raise TitleGenerationError("AI trên máy trả về không đúng định dạng JSON. "
                                        "Hãy thử mô hình lớn hơn hoặc chạy lại.") from e
 
+    def _generate_batch(self, model, briefs, targets, done) -> list[TitleProposal]:
+        """Đề xuất cho một lô; nếu vượt ngữ cảnh thì tự chia đôi lô và thử lại."""
+        try:
+            raw = self._call(model, self._messages(briefs, targets, done))
+        except ContextOverflow:
+            if len(targets) == 1:
+                raise TitleGenerationError(
+                    f"Slide {targets[0].index} quá dài so với giới hạn ngữ cảnh của AI trên máy. "
+                    "Hãy tăng Context Length trong LM Studio.") from None
+            half = len(targets) // 2
+            log.warning("Vượt giới hạn ngữ cảnh, chia lô slide %d–%d làm đôi",
+                        targets[0].index, targets[-1].index)
+            first = self._generate_batch(model, briefs, targets[:half], done)
+            return first + self._generate_batch(model, briefs, targets[half:], [*done, *first])
+        log.info("AI trên máy đã đề xuất Title cho slide %d–%d", targets[0].index, targets[-1].index)
+        return postprocess(targets, raw)
+
     def generate(self, briefs: list[SlideBrief]) -> list[TitleProposal]:
         model = self._resolve_model()
         log.info("Dùng AI trên máy: %s tại %s", model, self.base_url)
         results: list[TitleProposal] = []
         for start in range(0, len(briefs), self.chunk):
             targets = briefs[start:start + self.chunk]
-            raw = self._call(model, self._messages(briefs, targets, results))
-            results.extend(postprocess(targets, raw))
-            log.info("AI trên máy đã đề xuất Title cho slide %d–%d", targets[0].index, targets[-1].index)
+            results.extend(self._generate_batch(model, briefs, targets, results))
         # mô hình nhỏ hay tự tin quá mức: giới hạn độ tin cậy để người dùng luôn xem lại slide khó
         final = postprocess(briefs, [p.__dict__ for p in results])
         for p, b in zip(final, briefs):

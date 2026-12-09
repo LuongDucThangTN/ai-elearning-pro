@@ -12,6 +12,7 @@ from ai_elearning_pro.readers.pptx_reader import read_presentation
 
 class _H(BaseHTTPRequestHandler):
     bodies = []
+    max_batch = 0      # >0: giả lập lỗi vượt ngữ cảnh khi lô lớn hơn
 
     def log_message(self, *a):
         pass
@@ -33,6 +34,14 @@ class _H(BaseHTTPRequestHandler):
         user = body["messages"][1]["content"]
         asked = user.rsplit("Hãy đặt Title cho các slide:", 1)[1].split(".")[0]
         idx = [int(x) for x in asked.split(",")]
+        if _H.max_batch and len(idx) > _H.max_batch:
+            err = json.dumps({"error": "Engine protocol predict stream returned an error: "
+                              "{\"code\":500,\"message\":\"Context size has been exceeded.\"}"}).encode()
+            self.send_response(400)
+            self.send_header("Content-Length", str(len(err)))
+            self.end_headers()
+            self.wfile.write(err)
+            return
         content = "```json\n" + json.dumps({"slides": [
             {"index": i, "title": f"Tiêu đề {i}", "confidence": 0.95, "reason": "ok"} for i in idx]}) + "\n```"
         self._json({"choices": [{"message": {"content": content}}]})
@@ -44,6 +53,7 @@ def server():
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     _H.bodies.clear()
+    _H.max_batch = 0
     yield f"http://127.0.0.1:{srv.server_port}/v1"
     srv.shutdown()
 
@@ -123,3 +133,11 @@ def test_pick_model_prefers_configured_llm():
     assert pick_model(models, "qwen2.5-7b") == "qwen2.5-7b-instruct"
     assert pick_model(models) == "llama-3.2-1b"
     assert pick_model([{"type": "embedding", "modelKey": "x"}]) is None
+
+
+def test_splits_batch_when_context_exceeded(server, plain_pptx):
+    _H.max_batch = 1
+    briefs = brief_deck(read_presentation(plain_pptx))
+    props = LocalLLMTitleGenerator(base_url=server, auto_start=False).generate(briefs)
+    assert [p.index for p in props] == [b.index for b in briefs]
+    assert all(p.title.startswith("Tiêu đề") for p in props)
