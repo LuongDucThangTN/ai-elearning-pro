@@ -29,7 +29,7 @@ def ensure_writable_dir(p: Path) -> bool:
 
 
 def default_workspace() -> Path:
-    """Chọn thư mục chứa dự án.
+    r"""Chọn thư mục chứa dự án.
 
     Không dùng Documents/Desktop/Pictures...: trên máy có bật Windows Defender
     "Controlled folder access", Python bị chặn ghi vào đó (đã xác minh: sự kiện Defender 1123).

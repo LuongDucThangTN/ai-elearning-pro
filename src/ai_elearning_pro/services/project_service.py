@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import shutil
+import stat
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +30,14 @@ log = logging.getLogger(__name__)
 
 class ProjectError(Exception):
     pass
+
+
+def _make_writable(root: Path) -> None:
+    """Bỏ thuộc tính chỉ-đọc trên bản sao (thư mục iSpring gốc có thể đặt ReadOnly)."""
+    for p in [root, *root.rglob("*")]:
+        mode = p.stat().st_mode
+        if not mode & stat.S_IWRITE:
+            p.chmod(mode | stat.S_IWRITE)
 
 
 def _safe_name(name: str) -> str:
@@ -100,6 +109,8 @@ class ProjectService:
         if src_isp:
             shutil.copytree(src_isp, root / "source" / src_isp.name)
             shutil.copytree(src_isp, work_pptx.with_suffix(""))
+        for copied in (root / "source", root / "work"):
+            _make_writable(copied)
         if sha256_file(work_pptx) != src_hash:
             raise ProjectError("Bản sao làm việc không khớp với file gốc")
 

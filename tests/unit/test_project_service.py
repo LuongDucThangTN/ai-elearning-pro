@@ -54,3 +54,23 @@ def test_rejects_non_pptx(tmp_path):
     f.write_text("x")
     with pytest.raises(ProjectError):
         ProjectService(tmp_path / "ws").create(f)
+
+
+def test_copies_are_writable_even_if_source_readonly(tmp_path, ispring_pptx):
+    import os
+    import shutil
+    import stat
+    d = ispring_pptx.with_suffix("")
+    for p in [ispring_pptx, *d.rglob("*")]:
+        if p.is_file():
+            p.chmod(stat.S_IREAD)
+    try:
+        proj = ProjectService(tmp_path / "ws").create(ispring_pptx)
+        info = proj.work_ispring_dir / "audio2" / "50995eea" / "info.xml"
+        assert os.access(info, os.W_OK) and os.access(proj.work_pptx, os.W_OK)
+        root = proj.root
+        proj.close()
+        shutil.rmtree(root)          # xóa dự án không bị lỗi quyền
+    finally:
+        for p in [ispring_pptx, *d.rglob("*")]:
+            p.chmod(stat.S_IREAD | stat.S_IWRITE | (stat.S_IEXEC if p.is_dir() else 0))
